@@ -235,11 +235,11 @@ if(!empty($data["s"])) // User switched session?
 else
 {
 	// Pick a random RID that we know is valid but don't know a name for
-	$rid_res = $db->query("SELECT `rid` FROM `rid_queue` ORDER BY RAND() LIMIT 1");
+	/*$rid_res = $db->query("SELECT `rid` FROM `rid_queue` ORDER BY RAND() LIMIT 1");
 	if ($rid_res)
 	{
 		$json["c"] = (int)$rid_res[0]["rid"];
-	}
+	}*/
 }
 if(array_key_exists("r", $json)) // Initial heartbeat (with this edition)?
 {

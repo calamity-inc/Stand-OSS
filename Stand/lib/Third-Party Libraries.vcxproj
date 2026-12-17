@@ -151,6 +151,7 @@
     <ClCompile Include="Pluto\lassertlib.cpp" />
     <ClCompile Include="Pluto\lauxlib.cpp" />
     <ClCompile Include="Pluto\lbase32.cpp" />
+    <ClCompile Include="Pluto\lbase58.cpp" />
     <ClCompile Include="Pluto\lbase64.cpp" />
     <ClCompile Include="Pluto\lbaselib.cpp" />
     <ClCompile Include="Pluto\lbigint.cpp" />
@@ -234,6 +235,7 @@
     <ClCompile Include="Pluto\vendor\Soup\soup\HardwareRng.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\HttpRequest.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\HttpRequestTask.cpp" />
+    <ClCompile Include="Pluto\vendor\Soup\soup\huffman.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\IpAddr.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\joaat.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\json.cpp" />
@@ -248,12 +250,15 @@
     <ClCompile Include="Pluto\vendor\Soup\soup\LangDesc.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\LexemeParser.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\log.cpp" />
+    <ClCompile Include="Pluto\vendor\Soup\soup\lookup3.cpp" />
+    <ClCompile Include="Pluto\vendor\Soup\soup\Lz77Compressor.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\lzf.cpp" />
+    <ClCompile Include="Pluto\vendor\Soup\soup\MacAddr.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\md5.cpp" />
-    <ClCompile Include="Pluto\vendor\Soup\soup\memAllocator.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\memGuard.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\MimeMessage.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\Mixed.cpp" />
+    <ClCompile Include="Pluto\vendor\Soup\soup\netAdaptor.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\netConfig.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\netConnectTask.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\netStatus.cpp" />
@@ -298,7 +303,6 @@
     <ClCompile Include="Pluto\vendor\Soup\soup\Task.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\Thread.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\time.cpp" />
-    <ClCompile Include="Pluto\vendor\Soup\soup\TinyPngOut.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\TrustStore.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\unicode.cpp" />
     <ClCompile Include="Pluto\vendor\Soup\soup\Uri.cpp" />
@@ -387,7 +391,6 @@
     <ClInclude Include="Pluto\lgc.h" />
     <ClInclude Include="Pluto\ljson.hpp" />
     <ClInclude Include="Pluto\ljumptab.h" />
-    <ClInclude Include="Pluto\ljumptabgcc.h" />
     <ClInclude Include="Pluto\ljumptabportable.h" />
     <ClInclude Include="Pluto\llex.h" />
     <ClInclude Include="Pluto\llimits.h" />
@@ -413,6 +416,9 @@
     <ClInclude Include="Pluto\vendor\Soup\soup\aes.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\aes_intrin.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\alloc.hpp" />
+    <ClInclude Include="Pluto\vendor\Soup\soup\AllocRaii.hpp" />
+    <ClInclude Include="Pluto\vendor\Soup\soup\AllocRaiiLocalBase.hpp" />
+    <ClInclude Include="Pluto\vendor\Soup\soup\alpha2decodetbl.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\Asn1Element.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\Asn1Identifier.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\Asn1Sequence.hpp" />
@@ -420,14 +426,17 @@
     <ClInclude Include="Pluto\vendor\Soup\soup\AtomicDeque.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\base.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\base32.hpp" />
+    <ClInclude Include="Pluto\vendor\Soup\soup\base58.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\base64.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\BCanvas.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\BigBitset.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\Bigint.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\bit.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\bitmask.hpp" />
+    <ClInclude Include="Pluto\vendor\Soup\soup\BitReaderBase.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\Bitset.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\bitutil.hpp" />
+    <ClInclude Include="Pluto\vendor\Soup\soup\BitWriter.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\branchless.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\Buffer.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\BufferRefWriter.hpp" />
@@ -451,7 +460,9 @@
     <ClInclude Include="Pluto\vendor\Soup\soup\crc32c.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\crc32_intrin.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\CryptoHashAlgo.hpp" />
+    <ClInclude Include="Pluto\vendor\Soup\soup\cursed.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\Curve25519.hpp" />
+    <ClInclude Include="Pluto\vendor\Soup\soup\CustomEncoding.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\DefaultRngInterface.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\deflate.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\deleter.hpp" />
@@ -485,6 +496,7 @@
     <ClInclude Include="Pluto\vendor\Soup\soup\HttpRequest.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\HttpRequestTask.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\HttpResponse.hpp" />
+    <ClInclude Include="Pluto\vendor\Soup\soup\huffman.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\IntStruct.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\IntVector.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\ioBase.hpp" />
@@ -508,23 +520,25 @@
     <ClInclude Include="Pluto\vendor\Soup\soup\Lexeme.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\LexemeParser.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\log.hpp" />
-    <ClInclude Include="Pluto\vendor\Soup\soup\logSink.hpp" />
-    <ClInclude Include="Pluto\vendor\Soup\soup\logStdSink.hpp" />
+    <ClInclude Include="Pluto\vendor\Soup\soup\lookup3.hpp" />
+    <ClInclude Include="Pluto\vendor\Soup\soup\Lz77Compressor.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\lzf.hpp" />
+    <ClInclude Include="Pluto\vendor\Soup\soup\MacAddr.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\macros.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\math.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\md5.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\memAllocating.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\memAllocator.hpp" />
-    <ClInclude Include="Pluto\vendor\Soup\soup\memCAllocator.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\memGuard.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\memory.hpp" />
+    <ClInclude Include="Pluto\vendor\Soup\soup\MemoryBitReader.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\MemoryRefReader.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\MimeMessage.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\MimeType.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\Mixed.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\Module.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\NamedCurves.hpp" />
+    <ClInclude Include="Pluto\vendor\Soup\soup\netAdaptor.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\netConfig.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\netConnectTask.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\netReuseTag.hpp" />
@@ -543,7 +557,6 @@
     <ClInclude Include="Pluto\vendor\Soup\soup\parse_tree.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\Pattern.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\pem.hpp" />
-    <ClInclude Include="Pluto\vendor\Soup\soup\plusaes.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\Pointer.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\PointerAndBool.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\Pointerlike.hpp" />
@@ -590,7 +603,6 @@
     <ClInclude Include="Pluto\vendor\Soup\soup\RegexWordBoundaryConstraint.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\RegexWordCharConstraint.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\ResolveIpAddrTask.hpp" />
-    <ClInclude Include="Pluto\vendor\Soup\soup\ReuseTag.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\rflFunc.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\rflMember.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\rflParser.hpp" />
@@ -626,14 +638,12 @@
     <ClInclude Include="Pluto\vendor\Soup\soup\StringBuilder.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\stringifyable.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\StringLiteral.hpp" />
-    <ClInclude Include="Pluto\vendor\Soup\soup\StringReader.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\StringRefWriter.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\StringWriter.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\StructMap.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\Task.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\Thread.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\time.hpp" />
-    <ClInclude Include="Pluto\vendor\Soup\soup\TinyPngOut.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\TlsAlertDescription.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\TlsCertificate.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\TlsCipherSuite.hpp" />
@@ -657,7 +667,6 @@
     <ClInclude Include="Pluto\vendor\Soup\soup\Token.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\TransientToken.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\TrustStore.hpp" />
-    <ClInclude Include="Pluto\vendor\Soup\soup\tunables.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\type.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\type_traits.hpp" />
     <ClInclude Include="Pluto\vendor\Soup\soup\unicode.hpp" />
@@ -719,7 +728,6 @@
   <ItemGroup>
     <None Include="DirectXTK\SimpleMath.inl" />
     <None Include="DirectXTK\TeapotData.inc" />
-    <None Include="Pluto\vendor\Soup\soup\Makefile" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

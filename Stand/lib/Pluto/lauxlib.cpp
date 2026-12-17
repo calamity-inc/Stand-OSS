@@ -248,6 +248,16 @@ LUALIB_API void luaL_where (lua_State *L, int level) {
 }
 
 
+LUALIB_API void plutoL_preperror (lua_State *L, const char* fmt, ...) {
+  va_list argp;
+  va_start(argp, fmt);
+  luaL_where(L, 1);
+  lua_pushvfstring(L, fmt, argp);
+  va_end(argp);
+  lua_concat(L, 2);
+}
+
+
 /*
 ** Again, the use of 'lua_pushvfstring' ensures this function does
 ** not need reserved stack space when called. (At worst, it generates
@@ -1201,9 +1211,12 @@ void *luaL_alloc (void *ud, void *ptr, size_t osize, size_t nsize) {
   }
   else {
 #ifdef PLUTO_MEMORY_LIMIT
+    if (!ptr) {
+      osize = 0;
+    }
     if (ud  /* state has finished opening? */
-      && (!ptr || nsize > osize)  /* new allocation or increasing existing allocation? */
-      && reinterpret_cast<global_State*>(ud)->totalbytes >= PLUTO_MEMORY_LIMIT  /* limit reached? */
+      && nsize > osize
+      && (gettotalbytes(reinterpret_cast<global_State*>(ud)) + (nsize - osize)) >= PLUTO_MEMORY_LIMIT  /* limit reached? */
       ) {
       return NULL;
     }

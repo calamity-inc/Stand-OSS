@@ -360,10 +360,8 @@ static int io_pclose (lua_State *L) {
 }
 
 
+#ifndef PLUTO_NO_OS_EXECUTE
 static int io_popen (lua_State *L) {
-#ifdef PLUTO_NO_OS_EXECUTE
-  return 0;
-#endif
   FS_FUNCTION
   const char *filename = luaL_checkstring(L, 1);
   const char *mode = luaL_optstring(L, 2, "r");
@@ -386,6 +384,7 @@ static int io_popen (lua_State *L) {
     return luaL_fileresult(L, 0, filename);
   }
 }
+#endif
 
 
 static int io_tmpfile (lua_State *L) {
@@ -866,6 +865,7 @@ static int io_flush (lua_State *L) {
   }
 
   std::filesystem::path& p = *pluto_newclassinst(L, std::filesystem::path);
+  bool err = false;
   try {
 #if SOUP_CPP20
     p = soup::string::toUtf8Type(f);
@@ -874,7 +874,11 @@ static int io_flush (lua_State *L) {
 #endif
   }
   catch (const std::exception& e) {
-    luaL_error(L, "%s", e.what());
+    plutoL_preperror(L, "%s", e.what());
+    err = true;
+  }
+  if (l_unlikely(err)) {
+    lua_error(L);
   }
   return p;
 }
@@ -1361,6 +1365,7 @@ static const luaL_Reg iolib[] = {
   {"cwd", currentdir},
   {"rename", l_rename},
   {"remove", l_remove},
+  {"unlink", l_remove},
   {"listdir", listdir},
   {"scandir", listdir},
   {"makedir", makedir},
@@ -1382,7 +1387,9 @@ static const luaL_Reg iolib[] = {
   {"lines", io_lines},
   {"open", io_open},
   {"output", io_output},
+#ifndef PLUTO_NO_OS_EXECUTE
   {"popen", io_popen},
+#endif
   {"read", io_read},
   {"tmpfile", io_tmpfile},
   {"type", io_type},

@@ -18,6 +18,7 @@
 #include "vendor/Soup/soup/Curve25519.hpp"
 #include "vendor/Soup/soup/deflate.hpp"
 #include "vendor/Soup/soup/HardwareRng.hpp"
+#include "vendor/Soup/soup/lookup3.hpp"
 #include "vendor/Soup/soup/lzf.hpp"
 #include "vendor/Soup/soup/md5.hpp"
 #include "vendor/Soup/soup/ripemd160.hpp"
@@ -238,8 +239,17 @@ static int lookup3(lua_State *L)
 {
   size_t len;
   const auto text = luaL_checklstring(L, 1, &len);
-  const auto hash = lookup3_impl(text, (int)len, (uint32_t)luaL_optinteger(L, 2, 0));
-  lua_pushinteger(L, hash);
+  uint64_t init = luaL_optinteger(L, 2, 0);
+  const bool sixtyfourbit = lua_toboolean(L, 3);
+  uint32_t pc = init & 0xffffffff;
+  uint32_t pb = sixtyfourbit ? (init >> 32) : 0;
+  soup::lookup3::hashlittle2(text, len, pc, pb);
+  if (sixtyfourbit) {
+    lua_pushinteger(L, ((uint64_t)pb << 32) | pc);
+  }
+  else {
+    lua_pushinteger(L, pc);
+  }
   return 1;
 }
 
@@ -563,25 +573,23 @@ static int l_encrypt (lua_State *L) {
       luaL_error(L, "IV must be 16 bytes");
     }
 
-    char *data = reinterpret_cast<char*>(lua_newuserdata(L, data_len + 15 + 16));  /* need up to 15 for alignment and up to 16 for padding */
-    if (reinterpret_cast<uintptr_t>(data) % 16) {  /* data is not aligned? */
-      data = reinterpret_cast<char*>(reinterpret_cast<uintptr_t>(data) + (16 - (reinterpret_cast<uintptr_t>(data) % 16)));  /* align data */
-    }
-    memcpy(data, in_data, data_len);
-
+    char pad_size = 0;
     if (mode_len != 7) {
       if (!aadata && mode_len == 13 && memcmp(&mode[7], "-pkcs7", 6) == 0) {
         size_t next_aligned_size = ((data_len / 16) + 1) * 16;
-        auto pad_size = static_cast<char>(next_aligned_size - data_len);
-        for (size_t i = data_len; i != next_aligned_size; ++i) {
-          data[i] = pad_size;
-        }
-        data_len = next_aligned_size;
+        pad_size = static_cast<char>(next_aligned_size - data_len);
       }
       else {
         luaL_error(L, "Unknown mode");
       }
     }
+    char shrtbuf[LUAI_MAXSHORTLEN];
+    char *data = reinterpret_cast<char*>(plutoS_prealloc(L, shrtbuf, data_len + pad_size));
+    memcpy(data, in_data, data_len);
+    for (size_t i = data_len; i != data_len + pad_size; ++i) {
+      data[i] = pad_size;
+    }
+    data_len += pad_size;
 
     uint8_t tag[16];
     if (memcmp(&mode[4], "cbc", 3) == 0) {
@@ -614,7 +622,7 @@ static int l_encrypt (lua_State *L) {
       );
     }
 
-    lua_pushlstring(L, data, data_len);
+    plutoS_commit(L, data, data_len);
     if (aadata) {
       lua_remove(L, -2);
       lua_pushlstring(L, reinterpret_cast<const char*>(tag), 16);
@@ -771,12 +779,6 @@ static int l_decrypt (lua_State *L) {
       luaL_error(L, "IV must be 16 bytes");
     }
 
-    char *data = reinterpret_cast<char*>(lua_newuserdata(L, data_len + 15));  /* need up to 15 for alignment */
-    if (reinterpret_cast<uintptr_t>(data) % 16) {  /* data is not aligned? */
-      data = reinterpret_cast<char*>(reinterpret_cast<uintptr_t>(data) + (16 - (reinterpret_cast<uintptr_t>(data) % 16)));  /* align data */
-    }
-    memcpy(data, in_data, data_len);
-
     bool pkcs7 = false;
     if (mode_len != 7) {
       if (!aadata && mode_len == 13 && memcmp(&mode[7], "-pkcs7", 6) == 0) {
@@ -786,6 +788,16 @@ static int l_decrypt (lua_State *L) {
         luaL_error(L, "Unknown mode");
       }
     }
+
+    char shrtbuf[LUAI_MAXSHORTLEN];
+    char *data;
+    if (pkcs7) {  /* data_len will shrink? */
+      data = reinterpret_cast<char*>(lua_newuserdata(L, data_len));
+    }
+    else {  /* data_len will not change? */
+      data = plutoS_prealloc(L, shrtbuf, data_len);
+    }
+    memcpy(data, in_data, data_len);
 
     if (memcmp(&mode[4], "cbc", 3) == 0) {
       soup::aes::cbcDecrypt(
@@ -829,9 +841,11 @@ static int l_decrypt (lua_State *L) {
           luaL_error(L, "Unpadding failed");
         }
       }
+      lua_pushlstring(L, data, data_len);
     }
-
-    lua_pushlstring(L, data, data_len);
+    else {
+      plutoS_commit(L, data, data_len);
+    }
     return 1;
   }
   else if (mode_len >= 3 && memcmp(mode, "rsa", 3) == 0) {
@@ -875,8 +889,10 @@ static int l_decrypt (lua_State *L) {
       }
       if (l_unlikely(invalidkey))
         luaL_error(L, "Invalid private key");
-      if (!padok)
+      if (!padok) {
+        data.clear(); data.shrink_to_fit();
         luaL_error(L, "Unpadding failed");
+      }
       pluto_pushstring(L, data);
       return 1;
     }
@@ -1050,23 +1066,48 @@ static int l_decompress (lua_State *L) {
     if (max_decompressed_size == -1) {
       max_decompressed_size = soup::lzf::getMaxDecompressedSize(data, static_cast<unsigned int>(size));
     }
-    auto buffer_size = soup::lzf::getMaxDecompressedSize(data, static_cast<unsigned int>(size));
-    auto buffer = lua_newuserdata(L, buffer_size);
-    if (auto compressed_size = soup::lzf::decompress(data, static_cast<unsigned int>(size), buffer, buffer_size)) {
-      lua_pushlstring(L, static_cast<char*>(buffer), compressed_size);
+    auto buffer = lua_newuserdata(L, max_decompressed_size);
+    if (auto decompressed_size = soup::lzf::decompress(data, static_cast<unsigned int>(size), buffer, static_cast<unsigned int>(max_decompressed_size))) {
+      lua_pushlstring(L, static_cast<char*>(buffer), decompressed_size);
       return 1;
     }
     return luaL_error(L, "failed to decompress string");
+  }
+
+  if (strcmp(algo, "gzip") == 0) {
+    soup::deflate::gzFooter f;
+    if (l_unlikely(!soup::deflate::gzReadFooter(data, size, f))) {
+      luaL_error(L, "invalid gzip data");
+    }
+    char shrtbuf[LUAI_MAXSHORTLEN];
+    char* buffer = plutoS_prealloc(L, shrtbuf, f.uncompressed_size);
+    size_t uncompressed_size = f.uncompressed_size;
+    soup::deflate::ChecksumState checksum_state;
+    /*const size_t compressed_size =*/ soup::deflate::decompress(data, size, buffer, uncompressed_size, checksum_state);
+    if (l_unlikely(uncompressed_size != f.uncompressed_size)) {
+      luaL_error(L, "invalid gzip data");
+    }
+    plutoS_commit(L, buffer, f.uncompressed_size);
+    lua_pushboolean(L, checksum_state == soup::deflate::CHKSUM_PASS);  /* compressed_size must be known in advance, and checksum_present is always true */
+    return 2;
+  }
+
+  if (l_unlikely(strcmp(algo, "deflate") != 0)) {
+    luaL_error(L, "unknown algorithm");
   }
   if (max_decompressed_size == -1) {
     max_decompressed_size = soup::deflate::getMaxDecompressedSize(data, size);
   }
   soup::deflate::DecompressResult res;  /* trivially deconstructable as long as `res.decompressed.empty()` */
+  bool err = false;
   try {
     res = soup::deflate::decompress(data, size, max_decompressed_size);
   }
   catch (const std::exception& /*e*/) {
     /* e.what() would be "string too long" */
+    err = true;
+  }
+  if (l_unlikely(err)) {
     luaL_error(L, "max_decompressed_size exceeds available memory");
   }
   pluto_pushstring(L, res.decompressed);
@@ -1088,16 +1129,49 @@ static int l_compress (lua_State *L) {
   size_t size;
   const char *data = luaL_checklstring(L, 1, &size);
   const char *algo = luaL_checkstring(L, 2);
-  if (l_unlikely(strcmp(algo, "lzf") != 0)) {
-    return luaL_error(L, "crypto.compress currently only supports 'lzf' algorithm");
+
+  if (strcmp(algo, "lzf") == 0) {
+    auto buffer_size = soup::lzf::getMaxCompressedSize(data, static_cast<unsigned int>(size));
+    auto buffer = lua_newuserdata(L, buffer_size);
+    if (auto compressed_size = soup::lzf::compress(data, static_cast<unsigned int>(size), buffer, static_cast<unsigned int>(buffer_size))) {
+      lua_pushlstring(L, static_cast<char*>(buffer), compressed_size);
+      return 1;
+    }
+    return luaL_error(L, "compression failed");
   }
-  auto buffer_size = soup::lzf::getMaxCompressedSize(data, static_cast<unsigned int>(size));
-  auto buffer = lua_newuserdata(L, buffer_size);
-  if (auto compressed_size = soup::lzf::compress(data, static_cast<unsigned int>(size), buffer, static_cast<unsigned int>(buffer_size))) {
-    lua_pushlstring(L, static_cast<char*>(buffer), compressed_size);
-    return 1;
+
+  soup::deflate::WrapperType wt = soup::deflate::WT_DEFLATE;
+  if (strcmp(algo, "gzip") == 0) {
+    wt = soup::deflate::WT_GZIP;
   }
-  return luaL_error(L, "failed to compress string");
+  else if (strcmp(algo, "zlib") == 0) {
+    wt = soup::deflate::WT_ZLIB;
+  }
+  else if (strcmp(algo, "deflate") != 0) {
+    luaL_error(L, "unknown algorithm");
+  }
+  uint_fast8_t level = luaL_optinteger(L, 3, 6) & 0xff;
+  if (level == 0) {
+    char shrtbuf[LUAI_MAXSHORTLEN];
+    size_t out_size = soup::deflate::encodeUncompressed_size(size, wt);
+    char *out = plutoS_prealloc(L, shrtbuf, out_size);
+    soup::deflate::encodeUncompressed(data, size, out, wt);
+    plutoS_commit(L, out, out_size);
+  }
+  else {
+    bool err = false;
+    try {
+      pluto_pushstring(L, soup::deflate::compress(data, size, level, wt));
+    }
+    catch (const std::exception&) {
+      plutoL_preperror(L, "compression failed");
+      err = true;
+    }
+    if (l_unlikely(err)) {
+      lua_error(L);
+    }
+  }
+  return 1;
 }
 
 

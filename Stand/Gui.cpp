@@ -2246,7 +2246,7 @@ namespace Stand
 	void Gui::updateActiveFocus(ThreadContext thread_context, Direction momentum, Command* const prev_focus) const
 	{
 		auto* list = getCurrentUiList();
-		notifyPrevFocus(thread_context, momentum, prev_focus->getWeakRef(), list);
+		notifyPrevFocus(thread_context, momentum, *prev_focus, list);
 		updateFocusedList(thread_context, momentum, list);
 	}
 

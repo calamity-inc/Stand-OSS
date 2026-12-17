@@ -283,25 +283,6 @@ struct CallInfo {
 #define getoah(ci)  (((ci)->callstatus & CIST_OAH) ? 1 : 0)
 
 
-class Registry {
-public:
-  lua_State *state;
-
-  // Fetch a string value from the internal registry.
-  inline const char *GetStrKey(const char *key) {
-    if (lua_getfield(state, LUA_REGISTRYINDEX, key)) {
-      return lua_tostring(state, -1);
-    } else return nullptr;
-  }
-
-  // Fetch a boolean value from the internal registry.
-  inline bool GetBoolKey(const char *key) {
-    return lua_getfield(state, LUA_REGISTRYINDEX, key);
-  }
-
-  Registry(lua_State *L) : state(L) {}
-};
-
 /*
 ** 'per thread' state
 */
@@ -332,11 +313,6 @@ struct lua_State {
     int ftransfer;  /* offset of first value transferred */
     int ntransfer;  /* number of values transferred */
   } transferinfo;
-
-  // Lua registry abstration.
-  [[nodiscard]] inline Registry GetReg() {
-      return this;
-  }
 
 #ifdef PLUTO_ETL_ENABLE
   void checkEtl();
@@ -402,8 +378,11 @@ typedef struct global_State {
   TString *strcache[STRCACHE_N][STRCACHE_M];  /* cache for strings in API */
   lua_WarnFunction warnf;  /* warning function */
   void *ud_warn;         /* auxiliary data to 'warnf' */
+  LX mainth;  /* main thread of this state */
 #ifndef PLUTO_LUA_LINKABLE
   void* user_data;  /* a pointer to data you, the user, would like to specify */
+
+  bool colored_output : 1;
 
   /*
   ** Each non-compatible keyword has 2 bools here: "have_preference" and "preference".
@@ -425,6 +404,23 @@ typedef struct global_State {
   bool preference_parent : 1;
   bool have_preference_export : 1;
   bool preference_export : 1;
+
+  void setCompatibilityMode(bool b) noexcept {
+    have_preference_switch = true;
+    preference_switch = !b;
+    have_preference_continue = true;
+    preference_continue = !b;
+    have_preference_enum = true;
+    preference_enum = !b;
+    have_preference_new = true;
+    preference_new = !b;
+    have_preference_class = true;
+    preference_class = !b;
+    have_preference_parent = true;
+    preference_parent = !b;
+    have_preference_export = true;
+    preference_export = !b;
+  }
 
   /*
   ** Each warning type has a boolean here to determine its default state, which can be overwritten by @pluto_warnings directives.
@@ -452,25 +448,6 @@ typedef struct global_State {
 #ifndef PLUTO_NO_DEFAULT_TABLE_METATABLE
   TValue table_mt;  /* internal use only; do not use this in your own code. */
 #endif
-
-  void setCompatibilityMode(bool b) noexcept {
-    have_preference_switch = true;
-    preference_switch = !b;
-    have_preference_continue = true;
-    preference_continue = !b;
-    have_preference_enum = true;
-    preference_enum = !b;
-    have_preference_new = true;
-    preference_new = !b;
-    have_preference_class = true;
-    preference_class = !b;
-    have_preference_parent = true;
-    preference_parent = !b;
-    have_preference_export = true;
-    preference_export = !b;
-  }
-
-  LX mainth;  /* main thread of this state */
 } global_State;
 
 

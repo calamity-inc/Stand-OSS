@@ -1435,6 +1435,45 @@ static int str_format (lua_State *L) {
           nb = l_sprintf(buff, maxitem, form, (LUAI_UACINT)n);
           break;
         }
+        case 'b': {  /* [Pluto] binary */
+          lua_Unsigned n = luaL_checkinteger(L, arg);
+          const char *spec = form + 1;  /* skip '%' */
+          bool altform = false;
+          bool zeropad = false;
+          while (true) {  /* parse flags */
+            if (*spec == '#') {
+              altform = true;
+              ++spec;
+            }
+            else if (*spec == '0') {
+              zeropad = true;
+              ++spec;
+            }
+            else break;
+          }
+          int width = 0;
+          if (*spec != '0') {  /* a width cannot start with '0' */
+            if (isdigit(cast_uchar(*spec))) {
+              width = *spec++ - '0';
+              if (isdigit(cast_uchar(*spec))) {
+                width *= 10;
+                width += *spec++ - '0';
+                /* (2 digits at most) */
+              }
+            }
+          }
+          if (*spec != 'b')  /* did not go to the end? */
+            luaL_error(L, "invalid conversion specification: '%s'", form);
+          auto str = soup::string::binary(n);
+          if (altform) {
+            str.insert(0, "0b");
+          }
+          if (str.size() < width) {
+            str.insert((altform && zeropad) ? 2 : 0, width - str.size(), zeropad ? '0' : ' ');
+          }
+          luaL_addlstring(&b, str.data(), str.size());
+          break;
+        }
         case 'a': case 'A':
           checkformat(L, form, L_FMTFLAGSF, 1);
           addlenmod(form, LUA_NUMBER_FRMLEN);
@@ -2264,22 +2303,22 @@ static int str_truncate (lua_State *L) {
 
 static int str_replace (lua_State *L) {
   size_t pos = 0;
-  size_t sublen = 0;
+  size_t oldlen = 0;
   size_t newlen = 0;
 
   std::string og = pluto_checkstring(L, 1);
-  const char *sub = luaL_checklstring(L, 2, &sublen);
+  const char *old = luaL_checklstring(L, 2, &oldlen);
   const char *new_ = luaL_checklstring(L, 3, &newlen);
   const auto max_replace = luaL_optinteger(L, 4, 0);
 
-  luaL_check(L, sublen == 0, "argument 'substitute' for string.replace cannot be empty");
+  luaL_check(L, oldlen == 0, "argument 'original' for string.replace cannot be empty");
   luaL_check(L, max_replace < 0, "argument 'max_replace' for string.replace cannot be negative");
 
   if (max_replace == 0) {
     /* No limit on number of replaces; use a faster way to get it done. */
     pluto_pushstring(L,
       soup::string::join(
-        soup::string::explode(og, std::string(sub, sublen)),
+        soup::string::explode(og, std::string(old, oldlen)),
         std::string(new_, newlen)
       )
     );
@@ -2288,16 +2327,16 @@ static int str_replace (lua_State *L) {
 
   const bool erase = newlen == 0;
   size_t replacements = 0;
-  while ((pos = og.find(sub, pos, sublen)) != std::string::npos) {
+  while ((pos = og.find(old, pos, oldlen)) != std::string::npos) {
     if (max_replace != 0 && replacements++ == max_replace) {
       break;
     }
 
     if (erase) {
-      og.erase(pos, sublen);
+      og.erase(pos, oldlen);
     }
     else {
-      og.replace(pos, sublen, new_, newlen);
+      og.replace(pos, oldlen, new_, newlen);
       pos += newlen;
     }
   }
@@ -2383,10 +2422,24 @@ static int str_fromhex (lua_State* L) {
   return 1;
 }
 
+
+static int str_levenshtein(lua_State* L) {
+  size_t len1, len2;
+  const char* str1 = luaL_checklstring(L, 1, &len1);
+  const char* str2 = luaL_checklstring(L, 2, &len2);
+
+  size_t n = len1 + 1;
+  size_t m = len2 + 1;
+  size_t *d = (size_t *)lua_newuserdata(L, n * m * sizeof(size_t));
+  lua_pushinteger(L, soup::string::levenshtein(d, str1, n, str2, m));
+  return 1;
+}
+
 /* }====================================================== */
 
 
 static const luaL_Reg strlib[] = {
+  {"levenshtein", str_levenshtein},
   {"tohex", str_tohex},
   {"fromhex", str_fromhex},
   {"formatint", str_formatint},

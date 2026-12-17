@@ -185,7 +185,7 @@ inline thread_local bool parser_emitted_warnings;
 static void throw_warn(LexState* ls, const char* err, const char* here, const char* note, intptr_t line_or_tidx, WarningType warningType) {
   int line = Pluto::ErrorMessage::decodeLine(ls, line_or_tidx);
   if (ls->shouldEmitWarning(line, warningType)) {
-    auto msg = new Pluto::ErrorMessage{ ls, luaG_addinfo(ls->L, BWHT, ls->source, line) };
+    auto msg = new Pluto::ErrorMessage{ ls, luaG_addinfo(ls->L, ls->L->l_G->colored_output ? BWHT : "", ls->source, line)};
     msg->addMsg(err)
       .addMsg(" [")
       .addMsg(luaX_getwarnname(warningType))
@@ -612,7 +612,7 @@ static void checktypehint (LexState *ls, TypeHint &th) {
       ls->L->top.p--;
       luaX_next(ls);
     }
-  } while (testnext(ls, '|'));
+  } while (ls->t.token == '|' && luaX_lookahead(ls) != ':' && luaX_lookahead(ls) != TK_ARROW && (luaX_next(ls), true));  /* testnext(ls, '|'), provided the next token is not ':' or '->' */
   if (!th.contains(VT_NULL) && testnext(ls, '?'))
     th.emplaceTypeDesc(VT_NULL);
 }
@@ -833,7 +833,7 @@ static const char* const common_global_names[] = { PLUTO_COMMON_GLOBAL_NAMES };
 
 
 static int searchvar (FuncState *fs, TString *n, expdesc *var);
-static void checkforshadowing (LexState *ls, FuncState *fs, TString *name, int line, bool check_globals = true, bool check_locals = true) {
+static void checkforshadowing (LexState *ls, FuncState *fs, TString *name, int line) {
   if (!name)
     return;
   const char* n = getstr(name);
@@ -841,39 +841,35 @@ static void checkforshadowing (LexState *ls, FuncState *fs, TString *name, int l
     return;
   FuncState *current_fs = fs;
   while (current_fs != nullptr) {
-    if (check_locals) {
-      expdesc var;
-      if (searchvar(current_fs, name, &var) != -1) {
-        Vardesc* desc = getlocalvardesc(current_fs, var.u.var.vidx);
-        LocVar* local = localdebuginfo(current_fs, var.u.var.vidx);
-        if (local && local->varname == name) { // Got a match.
-          throw_warn(ls,
-            "duplicate local declaration",
-              luaO_fmt(ls->L, "this shadows the initial declaration of '%s' on line %d.", getstr(name), desc->vd.line), line, WT_VAR_SHADOW);
-          ls->L->top.p--; /* pop result of luaO_fmt */
-          return;
-        }
-      }
-    }
-    if (check_globals) {
-      for (const auto& global_name : common_global_names) {
-        if (strcmp(n, global_name) == 0) {
-          throw_warn(ls,
-            "duplicate global declaration",
-              luaO_fmt(ls->L, "this shadows the initial global definition of '%s'", getstr(name)), line, WT_GLOBAL_SHADOW);
-          ls->L->top.p--;
-          return;
-        }
+    expdesc var;
+    if (searchvar(current_fs, name, &var) != -1) {
+      Vardesc* desc = getlocalvardesc(current_fs, var.u.var.vidx);
+      LocVar* local = localdebuginfo(current_fs, var.u.var.vidx);
+      if (local && local->varname == name) { // Got a match.
+        throw_warn(ls,
+          "duplicate local declaration",
+            luaO_fmt(ls->L, "this shadows the initial declaration of '%s' on line %d.", getstr(name), desc->vd.line), line, WT_VAR_SHADOW);
+        ls->L->top.p--; /* pop result of luaO_fmt */
+        return;
       }
     }
     current_fs = current_fs->prev;
+  }
+  for (const auto& global_name : common_global_names) {
+    if (strcmp(n, global_name) == 0) {
+      throw_warn(ls,
+        "duplicate global declaration",
+          luaO_fmt(ls->L, "this shadows the initial global definition of '%s'", getstr(name)), line, WT_GLOBAL_SHADOW);
+      ls->L->top.p--;
+      return;
+    }
   }
 }
 
 
 static void checkforshadowing (LexState *ls, FuncState *fs, const std::unordered_set<TString*>& names, int line) {
   for (auto variable_name : names) {
-    checkforshadowing(ls, fs, variable_name, line, true, false);
+    checkforshadowing(ls, fs, variable_name, line);
   }
 }
 
@@ -882,12 +878,12 @@ static void checkforshadowing (LexState *ls, FuncState *fs, const std::unordered
 ** Create a new variable with the given 'name' and given 'kind'.
 ** Return its index in the function.
 */
-static int new_varkind (LexState* ls, TString* name, lu_byte kind, int line, TypeHint hint = {}, bool check_globals = true, bool used = false) {
+static int new_varkind (LexState* ls, TString* name, lu_byte kind, int line, TypeHint hint = {}, bool used = false) {
   lua_State *L = ls->L;
   FuncState *fs = ls->fs;
   Dyndata *dyd = ls->dyd;
   Vardesc *var;
-  checkforshadowing(ls, fs, name, line, check_globals, true);
+  checkforshadowing(ls, fs, name, line);
   luaM_growvector(L, dyd->actvar.arr, dyd->actvar.n + 1,
              dyd->actvar.size, Vardesc, SHRT_MAX, "variable declarations");
   var = &dyd->actvar.arr[dyd->actvar.n++];
@@ -911,11 +907,11 @@ static int new_varkind (LexState *ls, TString *name, lu_byte kind) {
 ** Create a new local variable with the given 'name' and regular kind.
 */
 static int new_localvar (LexState *ls, TString *name, int line, TypeHint hint = {}, bool used = false) {
-  return new_varkind(ls, name, VDKREG, line, std::move(hint), true, used);
+  return new_varkind(ls, name, VDKREG, line, std::move(hint), used);
 }
 
 static int new_localvar (LexState *ls, TString *name, TypeHint hint = {}, bool used = false) {
-  return new_varkind(ls, name, VDKREG, ls->getLineNumber(), std::move(hint), true, used);
+  return new_varkind(ls, name, VDKREG, ls->getLineNumber(), std::move(hint), used);
 }
 
 
@@ -1780,7 +1776,7 @@ typedef struct ConsControl {
 static void preassignfield (LexState *ls, expdesc& key) {
   if (key.k == VKSTR) {
     if (ls->constructorfieldsets.top().count(key.u.strval)) {
-      throw_warn(ls, "duplicate table field", luaO_fmt(ls->L, "this overwrites the value assigned to '%s' field earlier", getstr(key.u.strval)), WT_FIELD_SHADOW);
+      throw_warn(ls, "duplicate table field", luaO_fmt(ls->L, "this overwrites the value assigned to field '%s' earlier", getstr(key.u.strval)), WT_FIELD_SHADOW);
       lua_pop(ls->L, 1);
     }
     else
@@ -1920,7 +1916,7 @@ static void funcfield (LexState *ls, struct ConsControl *cc, int ismethod, bool 
   expdesc tab, key, val;
   cc->nh++;
   luaX_next(ls); /* skip TK_FUNCTION */
-  codename(ls, &key);
+  codename(ls, &key, N_RESERVED_NON_VALUE | N_OVERRIDABLE);
   if (isprivate) {
     const auto new_name = ls->classes.top().addPrivateField(getstr(key.u.strval));
     codestring(&key, luaX_newstring(ls, new_name.c_str()));
@@ -2210,7 +2206,10 @@ static size_t preprocessclass (LexState *ls) noexcept {
 
   //printf("Begin processing class at line %d.\n", ls->getLineNumber());
   while (ls->t.token != TK_EOS) {
-    if (ls->t.token == TK_END) {
+    if (ls->t.token == TK_END
+      && luaX_lookbehind(ls).token != '.' && luaX_lookbehind(ls).token != ':'  /* not a member access? */
+      && luaX_lookahead(ls) != '='  /* and not defining a variable/member? */
+      ) {
       //printf("End block at line %d.\n", ls->getLineNumber());
       if (blocks.top() == SBT_ROOT) {
         //printf("End processing class at line %d.\n", ls->getLineNumber());
@@ -2225,7 +2224,7 @@ static size_t preprocessclass (LexState *ls) noexcept {
     case TK_ENUM:
     case TK_CLASS: /* class or enum class */
     case TK_FUNCTION:
-    case TK_SWITCH: case TK_PSWITCH:
+    case TK_SWITCH:
       /* ensure this keyword isn't being used in a goto label, call, type hint, or table key assignment (issue #1410) */
       if (luaX_lookahead(ls) != '='
         && (luaX_lookbehind(ls).token != ':' || blocks.top() == SBT_SWITCH)  /* `case "": if` starts an if block */
@@ -2237,6 +2236,9 @@ static size_t preprocessclass (LexState *ls) noexcept {
         if (ls->t.token != TK_ENUM || luaX_lookahead(ls) != TK_CLASS) {  /* 'enum class' would already be counted */
           blocks.push((ls->t.token == TK_SWITCH || ls->t.token == TK_PSWITCH) ? SBT_SWITCH : SBT_NONE);
           //printf("Begin block at line %d.\n", ls->getLineNumber());
+        }
+        if (ls->t.token == TK_FUNCTION) {
+          luaX_next(ls);  /* advance to skip name, in case the name is 'end' */
         }
       }
       break;
@@ -2258,27 +2260,27 @@ static size_t preprocessclass (LexState *ls) noexcept {
 
     if (ls->t.token == TK_NAME && strcmp(getstr(ls->t.seminfo.ts), "protected") == 0) {
       if (luaX_lookahead(ls) == TK_FUNCTION) {
-        checknext(ls, TK_NAME);
-        checknext(ls, TK_FUNCTION);
+        luaX_next(ls);  /* skip TK_NAME */
+        luaX_next(ls);  /* skip TK_FUNCTION */
         ls->classes.top().addProtectedField(getstr(ls->t.seminfo.ts));
         blocks.push(SBT_NONE);  /* for TK_FUNCTION */
         //printf("Begin block at line %d.\n", ls->getLineNumber());
       }
       else if (luaX_lookahead(ls) == TK_NAME) {
-        checknext(ls, TK_NAME);
+        luaX_next(ls);  /* skip TK_NAME */
         ls->classes.top().addProtectedField(getstr(ls->t.seminfo.ts));
       }
     }
     else if (ls->t.token == TK_NAME && strcmp(getstr(ls->t.seminfo.ts), "private") == 0) {
       if (luaX_lookahead(ls) == TK_FUNCTION) {
-        checknext(ls, TK_NAME);
-        checknext(ls, TK_FUNCTION);
+        luaX_next(ls);  /* skip TK_NAME */
+        luaX_next(ls);  /* skip TK_FUNCTION */
         ls->classes.top().addPrivateField(getstr(ls->t.seminfo.ts));
         blocks.push(SBT_NONE);  /* for TK_FUNCTION */
         //printf("Begin block at line %d.\n", ls->getLineNumber());
       }
       else if (luaX_lookahead(ls) == TK_NAME) {
-        checknext(ls, TK_NAME);
+        luaX_next(ls);  /* skip TK_NAME */
         ls->classes.top().addPrivateField(getstr(ls->t.seminfo.ts));
       }
     }
@@ -4586,25 +4588,28 @@ static BinOpr subexpr (LexState *ls, expdesc *v, int limit, tdn_t *nprop, TypeHi
         flags &= ~E_WALRUS;
         flags |= E_OR_KILLED_WALRUS;
       }
+      auto bpos = luaX_getpos(ls);
       nextop = subexpr(ls, &v2, priority[op].right, subexpr_nprop, subexpr_prop, flags | E_NESTED);
       luaK_posfix(ls->fs, op, v, &v2, line);
       if (canchainopr(op) && canchainopr(nextop)) {
         while (true) {
           op = nextop;
-          if (v2.k == VNONRELOC && ls->fs->freereg == v2.u.reg) {
-            ls->fs->freereg++;
-          }
           luaX_next(ls);  /* skip operator */
-          /* to generate 'a < b < c': 'a < b' is in `v`. 'b' is in `v2`. 'c' can be read from lexer state. */
+          /* to generate 'a < b < c': result of 'a < b' is in `v`. lexer is at 'c' but we need to emit 'and b <' first. */
+          const auto cpos = luaX_getpos(ls);
           luaK_infix(ls->fs, OPR_AND, v);
           expdesc v3;
           luaK_infix(ls->fs, op, &v2);
+          luaX_setpos(ls, bpos);
+          subexpr(ls, &v2, priority[op].right, subexpr_nprop, subexpr_prop, flags | E_NESTED);  /* b */
+          luaX_setpos(ls, cpos);
           nextop = subexpr(ls, &v3, priority[op].right, subexpr_nprop, subexpr_prop, flags | E_NESTED);
           luaK_posfix(ls->fs, op, &v2, &v3, line);
           luaK_posfix(ls->fs, OPR_AND, v, &v2, line);
           if (!canchainopr(nextop))
             break;
           v2 = v3;
+          bpos = cpos;
         }
       }
     }
@@ -5548,8 +5553,17 @@ static void destructuring (LexState *ls) {
   do {
     TString* var = str_checkname(ls, N_OVERRIDABLE);
     TString* prop = var;
-    if (testnext(ls, '='))
-      prop = str_checkname(ls);
+    if (testnext(ls, '=')) {
+      if (testnext(ls, '[')) {
+        check(ls, TK_STRING);
+        prop = ls->t.seminfo.ts;
+        luaX_next(ls);
+        checknext(ls, ']');
+      }
+      else {
+        prop = str_checkname(ls);
+      }
+    }
     expdesc propexp;
     codestring(&propexp, prop);
     pairs.emplace_back(var, std::move(propexp));
@@ -5636,11 +5650,6 @@ static void localstat (LexState *ls, bool isexport = false) {
       nexps++;
     }
     ls->popContext(ctx);
-    for (auto variable_name : st.variable_names) {
-      if (st.expression_names.find(variable_name) == st.expression_names.end()) { // Not a localization optimization?
-        checkforshadowing(ls, fs, variable_name, line, true, false); // new_localvar already checked for local duplication
-      }
-    }
     var = getlocalvardesc(fs, vidx);  /* actvar array may have been relocated */
   }
   else {
@@ -5949,12 +5958,12 @@ static void enablekeyword (LexState *ls, int token) {
 
 static void togglekeyword (LexState *ls, int token, bool enable) {
   if (ls->isKeywordEnabled(token) != enable) {
-    ls->setKeywordState(token, enable ? KS_ENABLED_BY_SCRIPTER : KS_DISABLED_BY_SCRIPTER);
     if (enable)
       enablekeyword(ls, token);
     else
       disablekeyword(ls, token);
   }
+  ls->setKeywordState(token, enable ? KS_ENABLED_BY_SCRIPTER : KS_DISABLED_BY_SCRIPTER);
 }
 
 static void usestat (LexState *ls) {
@@ -6001,7 +6010,7 @@ static void usestat (LexState *ls) {
 
     /* catch stupid stuff */
     if (is_all && enable)
-      throw_warn(ls, "'pluto_use *' is a bad idea because future Pluto versions may add keywords that will break your script", "consider using 'pluto_use \"0.8.0\"' instead", line, WT_BAD_PRACTICE);
+      throw_warn(ls, "'pluto_use *' is a bad idea because future Pluto versions may add keywords that will break your script", "consider using 'pluto_use \"0.6.0\"' instead", line, WT_BAD_PRACTICE);
     if (is_version && !enable)
       throwerr(ls, "'pluto_use <version>' is not valid for disabling tokens", "did you mean 'pluto_use * = false'?");
 
@@ -6011,9 +6020,9 @@ static void usestat (LexState *ls) {
         /* disable all non-compatible keywords as of this Pluto version, then enable those from the elected Pluto version. */
         for (int i = FIRST_NON_COMPAT; i != END_NON_COMPAT; ++i) {
           if (ls->isKeywordEnabled(i)) {
-            ls->setKeywordState(i, KS_DISABLED_BY_SCRIPTER);
             disablekeyword(ls, i);
           }
+          ls->setKeywordState(i, KS_DISABLED_BY_SCRIPTER);
         }
       }
       for (const auto& token : tokens) {
